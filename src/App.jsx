@@ -97,9 +97,9 @@ function App() {
 
       setResult(data);
       await displayOnBoard(data);
-    } catch {
+    } catch (error) {
       await displayOnBoard(null);
-      setError("검색 중 오류가 발생했습니다.");
+      setError(error instanceof Error ? error.message : "학교 시간표 조회에 실패했습니다.");
     } finally {
       setLoading(false);
     }
@@ -110,7 +110,7 @@ function App() {
     <main>
       <h1>서울시립대학교 강의실 찾기</h1>
       <p>원하는 건물과 이용 시간을 선택해 주세요.</p>
-      {import.meta.env.MODE === "demo" && <p>시연 시간표 · 2026년 12월 7일 기준</p>}
+      <p>서울시립대 2026년 2학기 정규 주간 시간표 기준입니다. 휴·보강과 별도 예약은 현장에서 확인해 주세요.</p>
 
 
       <button type="button" disabled={connecting || loading || connected} onClick={connectBoard}>모형 USB 연결</button>
@@ -164,7 +164,7 @@ function App() {
           />
         </div>
 
-        <button type="submit" disabled={loading || connecting}>강의실 찾기</button>
+        <button type="submit" disabled={loading || connecting}>{loading ? "학교 시간표 조회 중…" : "강의실 찾기"}</button>
       </form>
 
       {error && (
