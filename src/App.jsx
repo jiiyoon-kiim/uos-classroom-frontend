@@ -4,9 +4,18 @@ import { searchClassrooms } from "./services/classroomApi.js";
 
 
 
+const timeOptions = Array.from({ length: 55 }, (_, index) => {
+  const minutes = 9 * 60 + index * 10;
+  const hour = String(Math.floor(minutes / 60)).padStart(2, "0");
+  const minute = String(minutes % 60).padStart(2, "0");
+  return hour + ":" + minute;
+});
+
 function App() {
-  const [building, setBuilding] = useState("");
-  const [date, setDate] = useState("");
+  const [building, setBuilding] = useState("all");
+  const [date, setDate] = useState(() =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date())
+  );
   const [startTime, setStartTime] = useState("");
   const [endTime, setEndTime] = useState("");
 
@@ -26,7 +35,11 @@ function App() {
     let writer;
     try {
       writer = port.current.writable.getWriter();
-      const command = data && data.ledColor !== "OFF" ? data.building + " " + data.ledColor : "OFF";
+      const command = data?.buildings
+        ? "ALL " + ["it", "future", "law", "jeonnong", "changgong"]
+          .map(key => data.buildings.find(item => item.building === key)?.ledColor[0] ?? "-")
+          .join("")
+        : data && data.ledColor !== "OFF" ? data.building + " " + data.ledColor : "OFF";
       await writer.write(new TextEncoder().encode(command + "\n"));
       setBoardStatus(command === "OFF" ? "모형 소등 명령 전송" : data.buildingName + " 표시 명령 전송");
     } catch {
@@ -109,7 +122,8 @@ function App() {
   return (
     <main>
       <h1>서울시립대학교 강의실 찾기</h1>
-      <p>원하는 건물과 이용 시간을 선택해 주세요.</p>
+      <p>시간을 선택해 전체 건물을 검색하거나 건물 하나를 선택하세요.</p>
+      <p>빈 강의실 0~2개 빨강 · 3~5개 노랑 · 6개 이상 초록</p>
       <p>서울시립대 2026년 2학기 정규 주간 시간표 기준입니다. 휴·보강과 별도 예약은 현장에서 확인해 주세요.</p>
 
 
@@ -126,6 +140,7 @@ function App() {
             <option value="" disabled>
               건물을 선택하세요
             </option>
+            <option value="all">전체 건물</option>
             <option value="it">정보기술관</option>
             <option value="future">미래관</option>
             <option value="law">법학관</option>
@@ -146,22 +161,30 @@ function App() {
 
         <div>
           <label htmlFor="startTime">시작시간 </label>
-          <input
+          <select
             id="startTime"
-            type="time"
             value={startTime}
             onChange={(event) => setStartTime(event.target.value)}
-          />
+          >
+            <option value="">시간 선택</option>
+            {timeOptions.map((time) => (
+              <option key={time} value={time}>{time}</option>
+            ))}
+          </select>
         </div>
 
         <div>
           <label htmlFor="endTime">종료시간 </label>
-          <input
+          <select
             id="endTime"
-            type="time"
             value={endTime}
             onChange={(event) => setEndTime(event.target.value)}
-          />
+          >
+            <option value="">시간 선택</option>
+            {timeOptions.map((time) => (
+              <option key={time} value={time}>{time}</option>
+            ))}
+          </select>
         </div>
 
         <button type="submit" disabled={loading || connecting}>{loading ? "학교 시간표 조회 중…" : "강의실 찾기"}</button>
@@ -180,6 +203,19 @@ function App() {
 
         {result === null ? (
           <p>조건을 선택한 뒤 검색해 주세요.</p>
+        ) : result.buildings ? (
+          <div>
+            <h3>전체 건물</h3>
+            <p>{result.date} / {result.startTime} ~ {result.endTime}</p>
+            <ul>
+              {result.buildings.map(({ building, buildingName, rooms, ledColor }) => (
+                <li key={building}>
+                  <strong>{buildingName}</strong> · 빈 강의실 {rooms.length}개 · {({RED:"빨강", YELLOW:"노랑", GREEN:"초록"})[ledColor]}
+                  {rooms.length > 0 && <div>{rooms.join(", ")}</div>}
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : (
           <div>
             <h3>{result.buildingName}</h3>

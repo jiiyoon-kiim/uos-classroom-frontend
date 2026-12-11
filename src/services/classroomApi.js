@@ -54,6 +54,12 @@ export async function searchClassrooms({ building, date, startTime, endTime }) {
   if (date < "2026-09-01" || date > "2026-12-14") throw new Error("2026년 2학기 수업 기간(9/1~12/14)을 선택해 주세요.");
   if (startTime < "09:00" || endTime > "18:00") throw new Error("현재 확인된 주간 교시 범위인 09:00~18:00에서 검색해 주세요.");
   const { spaces, meetings } = await load();
+  if (building === "all") {
+    const results = await Promise.all(Object.keys(buildings).map(key =>
+      searchClassrooms({ building: key, date, startTime, endTime })
+    ));
+    return { buildingName: "전체 건물", date, startTime, endTime, buildings: results };
+  }
   const [buildingName, code] = buildings[building];
   const day = "일월화수목금토"[new Date(date + "T12:00:00Z").getUTCDay()];
   const candidates = [...new Set(spaces.filter(row => row.BUILDING_NM === buildingName && row.SPCE_NM?.includes("강의실") && row.ROOM_NM).map(row => row.ROOM_NM.trim()))];
@@ -67,6 +73,6 @@ export async function searchClassrooms({ building, date, startTime, endTime }) {
     }
     return true;
   }).sort((a,b) => a.localeCompare(b,"ko",{numeric:true}));
-  const ledColor = rooms.length >= 5 ? "GREEN" : rooms.length ? "YELLOW" : "RED";
+  const ledColor = rooms.length >= 6 ? "GREEN" : rooms.length >= 3 ? "YELLOW" : "RED";
   return { building, buildingName, date, startTime, endTime, rooms, ledColor };
 }
