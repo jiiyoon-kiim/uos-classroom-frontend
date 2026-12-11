@@ -11,6 +11,23 @@ const timeOptions = Array.from({ length: 55 }, (_, index) => {
   return hour + ":" + minute;
 });
 
+const boardBuildings = [
+  ["it", "정보기술관"],
+  ["future", "미래관"],
+  ["law", "법학관"],
+  ["jeonnong", "전농관"],
+  ["changgong", "창공관"],
+];
+const boardColors = [
+  ["RED", "빨강"],
+  ["YELLOW", "노랑"],
+  ["GREEN", "초록"],
+];
+const ledTestSteps = boardBuildings.flatMap(([key, name]) =>
+  boardColors.map(([color, label]) => ({ command: key + " " + color, label: name + " " + label }))
+);
+const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+
 function App() {
   const [building, setBuilding] = useState("all");
   const [date, setDate] = useState(() =>
@@ -30,18 +47,15 @@ function App() {
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
 
-  async function displayOnBoard(data) {
-    if (!port.current) return;
+  const [testingLeds, setTestingLeds] = useState(false);
+
+  async function sendBoardCommand(command) {
+    if (!port.current) return false;
     let writer;
     try {
       writer = port.current.writable.getWriter();
-      const command = data?.buildings
-        ? "ALL " + ["it", "future", "law", "jeonnong", "changgong"]
-          .map(key => data.buildings.find(item => item.building === key)?.ledColor[0] ?? "-")
-          .join("")
-        : data && data.ledColor !== "OFF" ? data.building + " " + data.ledColor : "OFF";
       await writer.write(new TextEncoder().encode(command + "\n"));
-      setBoardStatus(command === "OFF" ? "모형 소등 명령 전송" : data.buildingName + " 표시 명령 전송");
+      return true;
     } catch {
       const failed = port.current;
       port.current = null;
@@ -50,8 +64,45 @@ function App() {
       writer?.releaseLock();
       writer = null;
       await failed?.close().catch(() => {});
+      return false;
     } finally {
       writer?.releaseLock();
+    }
+  }
+
+  async function displayOnBoard(data) {
+    const command = data?.buildings
+      ? "ALL " + boardBuildings
+        .map(([key]) => data.buildings.find(item => item.building === key)?.ledColor[0] ?? "-")
+        .join("")
+      : data && data.ledColor !== "OFF" ? data.building + " " + data.ledColor : "OFF";
+    if (await sendBoardCommand(command)) {
+      setBoardStatus(command === "OFF" ? "모형 소등 명령 전송" : data.buildingName + " 표시 명령 전송");
+    }
+  }
+
+  async function runLedTest() {
+    if (!connected || connecting || loading || testingLeds) return;
+    setTestingLeds(true);
+
+    async function testStep(index) {
+      const step = ledTestSteps[index];
+      if (!step) {
+        setBoardStatus("LED 15개 점등 명령 전송 완료. 모형에서 확인해 주세요.");
+        return;
+      }
+      if (!(await sendBoardCommand(step.command))) return;
+      setBoardStatus(`LED 점검 ${index + 1}/${ledTestSteps.length} · ${step.label}`);
+      await wait(1000);
+      if (!(await sendBoardCommand("OFF"))) return;
+      await wait(300);
+      await testStep(index + 1);
+    }
+
+    try {
+      await testStep(0);
+    } finally {
+      setTestingLeds(false);
     }
   }
 
@@ -84,6 +135,7 @@ function App() {
 
   async function handleSearch(event) {
     event.preventDefault();
+    if (testingLeds || connecting || loading) return;
 
     setError("");
     setResult(null);
@@ -127,7 +179,12 @@ function App() {
       <p>서울시립대 2026년 2학기 정규 주간 시간표 기준입니다. 휴·보강과 별도 예약은 현장에서 확인해 주세요.</p>
 
 
-      <button type="button" disabled={connecting || loading || connected} onClick={connectBoard}>모형 USB 연결</button>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+        <button type="button" disabled={connecting || loading || connected} onClick={connectBoard}>모형 USB 연결</button>
+        <button type="button" disabled={!connected || connecting || loading || testingLeds} onClick={runLedTest}>
+          {testingLeds ? "LED 점검 중…" : "LED 정상 작동 확인"}
+        </button>
+      </div>
       <p role="status">{boardStatus}</p>
       <form onSubmit={handleSearch} noValidate>
         <div>
@@ -187,7 +244,7 @@ function App() {
           </select>
         </div>
 
-        <button type="submit" disabled={loading || connecting}>{loading ? "학교 시간표 조회 중…" : "강의실 찾기"}</button>
+        <button type="submit" disabled={loading || connecting || testingLeds}>{loading ? "학교 시간표 조회 중…" : "강의실 찾기"}</button>
       </form>
 
       {error && (
